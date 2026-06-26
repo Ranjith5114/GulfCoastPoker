@@ -1,0 +1,286 @@
+@import './styles/colors.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Reset ──────────────────────────────────────────────────── */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ── Base ───────────────────────────────────────────────────── */
+@layer base {
+  html { scroll-behavior: smooth; }
+
+  body {
+    background-color: var(--color-4);   /* #0C1818 near-black navy */
+    color: var(--color-20);              /* #FFFFFF white */
+    font-family: system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root { min-height: 100vh; }
+
+  ::selection { background-color: var(--color-18); color: var(--color-1); }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track  { background: var(--color-4); }
+  ::-webkit-scrollbar-thumb  { background: var(--color-9); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--color-7); }
+}
+
+/* ── Components ─────────────────────────────────────────────── */
+@layer components {
+
+  /* --- Buttons --- */
+  /* Primary: gold background, black text — matches gulfcoastpoker.net gold CTA style */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-bold text-sm transition-all duration-200 focus:outline-none focus:ring-2 disabled:opacity-50 disabled:cursor-not-allowed;
+    background-color: var(--color-18);
+    color: var(--color-1);
+    --tw-ring-color: var(--color-18);
+    letter-spacing: 0.01em;
+  }
+  .btn-primary:not(:disabled):hover {
+    background-color: var(--color-16);
+    box-shadow: 0 0 20px rgba(240,160,20,0.35);
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-sm transition-all duration-200 border focus:outline-none focus:ring-2 disabled:opacity-50 disabled:cursor-not-allowed;
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+    color: var(--color-10);
+    --tw-ring-color: var(--color-7);
+  }
+  .btn-secondary:not(:disabled):hover {
+    background-color: var(--color-9);
+    color: var(--color-20);
+    border-color: var(--color-7);
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm transition-all duration-200;
+    color: var(--color-5);
+  }
+  .btn-ghost:hover { background-color: var(--color-surface); color: var(--color-20); }
+
+  /* --- Cards --- */
+  .card {
+    @apply rounded-xl p-5;
+    background-color: var(--color-9);
+    border: 1px solid var(--color-border);
+    box-shadow: 0 4px 24px rgba(0,0,0,0.45);
+  }
+
+  .card-hover {
+    @apply card cursor-pointer transition-all duration-200;
+  }
+  .card-hover:hover {
+    border-color: var(--color-18);
+    box-shadow: 0 0 0 1px var(--color-18), 0 8px 32px rgba(0,0,0,0.55);
+    transform: translateY(-1px);
+  }
+
+  /* --- Form inputs --- */
+  .input {
+    @apply w-full rounded-lg px-3.5 py-2.5 text-sm outline-none transition-all duration-200 focus:ring-2;
+    background-color: var(--color-4);
+    border: 1px solid var(--color-border);
+    color: var(--color-20);
+    --tw-ring-color: var(--color-7);
+  }
+  .input::placeholder { color: var(--color-5); }
+  .input:focus { border-color: var(--color-7); }
+
+  /* Select dropdowns */
+  .input option {
+    background-color: var(--color-9);
+    color: var(--color-20);
+  }
+
+  /* --- Status badges --- */
+  .badge-live {
+    @apply text-xs font-bold px-2 py-0.5 rounded-full animate-pulse;
+    background-color: var(--color-15);
+    color: var(--color-20);
+    box-shadow: 0 0 10px rgba(144,72,36,0.5);
+  }
+
+  .badge-upcoming {
+    @apply text-xs font-bold px-2 py-0.5 rounded-full;
+    background-color: var(--color-9);
+    color: var(--color-10);
+    border: 1px solid var(--color-border);
+  }
+
+  .badge-past {
+    @apply text-xs font-bold px-2 py-0.5 rounded-full;
+    background-color: var(--color-2);
+    color: var(--color-5);
+  }
+
+  .badge-gold {
+    @apply text-xs font-bold px-2 py-0.5 rounded-full;
+    background-color: var(--color-16);
+    color: var(--color-1);
+  }
+
+  /* --- Update type pills --- */
+  .update-pill {
+    @apply text-xs font-semibold px-2.5 py-1 rounded-full;
+    background-color: var(--color-surface);
+    color: var(--color-10);
+    border: 1px solid var(--color-border);
+  }
+
+  .update-pill-live {
+    @apply update-pill;
+    background-color: rgba(144,72,36,0.2);
+    color: #f87171;
+    border: 1px solid rgba(144,72,36,0.35);
+  }
+
+  .update-pill-chip {
+    @apply update-pill;
+    background-color: rgba(240,160,20,0.15);
+    color: var(--color-18);
+    border: 1px solid rgba(240,160,20,0.3);
+  }
+
+  .update-pill-result {
+    @apply update-pill;
+    background-color: rgba(140,240,220,0.1);
+    color: var(--color-3);
+    border: 1px solid rgba(140,240,220,0.22);
+  }
+
+  /* --- Misc helpers --- */
+  .section-label { @apply text-xs font-bold tracking-widest uppercase; color: var(--color-5); }
+  .divider       { @apply w-full h-px my-5; background-color: var(--color-border); }
+
+  /* Skeleton loader */
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--color-9) 25%,
+      var(--color-surface) 50%,
+      var(--color-9) 75%
+    );
+    background-size: 200% auto;
+    border-radius: 6px;
+    animation: skeleton-shimmer 1.5s linear infinite;
+  }
+}
+
+/* ── Animations ─────────────────────────────────────────────── */
+@keyframes skeleton-shimmer { to { background-position: 200% center; } }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in { animation: fadeIn 0.25s ease-out both; }
+
+/* ── Rich Text Editor (TipTap) ──────────────────────────────── */
+.rte-content .ProseMirror {
+  min-height: 160px;
+  padding: 0.75rem 1rem;
+  outline: none;
+  color: var(--color-20);
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+/* Placeholder */
+.rte-content .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--color-5);
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+
+/* Headings */
+.rte-content .ProseMirror h1 { font-size: 1.5rem; font-weight: 700; color: #fff; margin: 0.75rem 0 0.25rem; }
+.rte-content .ProseMirror h2 { font-size: 1.25rem; font-weight: 700; color: #fff; margin: 0.65rem 0 0.2rem; }
+.rte-content .ProseMirror h3 { font-size: 1.1rem;  font-weight: 600; color: #fff; margin: 0.5rem 0 0.2rem; }
+
+/* Paragraphs & spacing */
+.rte-content .ProseMirror p { margin-bottom: 0.5rem; }
+.rte-content .ProseMirror p:last-child { margin-bottom: 0; }
+
+/* Lists */
+.rte-content .ProseMirror ul { list-style: disc;    padding-left: 1.5rem; margin-bottom: 0.5rem; }
+.rte-content .ProseMirror ol { list-style: decimal; padding-left: 1.5rem; margin-bottom: 0.5rem; }
+.rte-content .ProseMirror li { margin-bottom: 0.2rem; }
+
+/* Blockquote */
+.rte-content .ProseMirror blockquote {
+  border-left: 3px solid var(--color-18);
+  padding-left: 0.9rem;
+  margin: 0.5rem 0;
+  color: var(--color-10);
+  font-style: italic;
+}
+
+/* Code inline */
+.rte-content .ProseMirror code {
+  background: rgba(255,255,255,0.08);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-size: 0.8em;
+  font-family: ui-monospace, monospace;
+  color: #86efac;
+}
+
+/* Code block */
+.rte-content .ProseMirror pre {
+  background: #0a1010;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  margin-bottom: 0.5rem;
+}
+.rte-content .ProseMirror pre code {
+  background: none;
+  padding: 0;
+  color: #86efac;
+  font-size: 0.8rem;
+}
+
+/* Horizontal rule */
+.rte-content .ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 0.75rem 0;
+}
+
+/* Links */
+.rte-content .ProseMirror a { color: var(--color-3); text-decoration: underline; }
+.rte-content .ProseMirror a:hover { color: var(--color-18); }
+
+/* Images */
+.rte-content .ProseMirror img {
+  max-width: 100%;
+  border-radius: 6px;
+  margin: 0.5rem 0;
+  display: block;
+}
+
+/* Selection */
+.rte-content .ProseMirror ::selection { background: rgba(240,160,20,0.25); }
+
+/* ── Gold glow divider (decorative) ─────────────────────────── */
+.gold-rule {
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--color-18) 35%,
+    var(--color-16) 65%,
+    transparent 100%
+  );
+  border: none;
+}
