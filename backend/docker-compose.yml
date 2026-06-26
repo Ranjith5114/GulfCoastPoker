@@ -1,0 +1,107 @@
+version: '3.9'
+
+services:
+  # ── PostgreSQL (Aurora-compatible) ──────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: gcp_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gcp_test_db
+      POSTGRES_USER: gcpuser
+      POSTGRES_PASSWORD: gcppassword
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gcpuser -d gcp_test_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Redis (ElastiCache-compatible) ──────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: gcp_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── GCP API (main backend) ──────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gcp_api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: gcp_test_db
+      DB_USER: gcpuser
+      DB_PASSWORD: gcppassword
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: dev-secret-change-in-prod
+      FB_API_BASE_URL: http://fb-mock:4001
+      X_API_BASE_URL: http://x-mock:4002
+      FB_PAGE_ID: "100000000000001"
+      FB_ACCESS_TOKEN: mock-page-access-token
+      X_API_KEY: mock-x-api-key
+      X_API_SECRET: mock-x-api-secret
+      X_ACCESS_TOKEN: mock-x-access-token
+      X_ACCESS_SECRET: mock-x-access-secret
+      X_BEARER_TOKEN: mock-x-bearer-token
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./src:/app/src
+      - ./tests:/app/tests
+    command: npm run dev
+
+  # ── Facebook Graph API Mock ──────────────────────────────────────────────────
+  fb-mock:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gcp_fb_mock
+    restart: unless-stopped
+    environment:
+      FB_MOCK_PORT: 4001
+    ports:
+      - "4001:4001"
+    command: node src/mocks/facebookMockServer.js
+
+  # ── X / Twitter API v2 Mock ──────────────────────────────────────────────────
+  x-mock:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gcp_x_mock
+    restart: unless-stopped
+    environment:
+      X_MOCK_PORT: 4002
+    ports:
+      - "4002:4002"
+    command: node src/mocks/twitterMockServer.js
+
+volumes:
+  postgres_data:
+  redis_data:
