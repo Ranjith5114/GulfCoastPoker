@@ -54,7 +54,7 @@ const env = {
   facebook: {
     appId:       process.env.FB_APP_ID       || '2222501238566840',
     appSecret:   process.env.FB_APP_SECRET   || '79f98990afdd7890ee5193661d5a0f2e',
-    callbackUrl: process.env.FB_CALLBACK_URL || 'http://localhost:3001/api/v1/auth/facebook/callback',
+    callbackUrl: process.env.FB_CALLBACK_URL || 'https://dev.gcp.net:3001/api/v1/auth/facebook/callback',
     pageId:      process.env.FB_PAGE_ID      || '',
     accessToken: process.env.FB_ACCESS_TOKEN || '',
     apiVersion:  process.env.FB_API_VERSION  || 'v25.0',
@@ -70,7 +70,7 @@ const env = {
     apiBaseUrl: process.env.X_API_BASE_URL || 'https://api.twitter.com',
   },
 
-  siteUrl: process.env.SITE_URL || 'http://localhost:5173',
+  siteUrl: process.env.SITE_URL || 'https://dev.gcp.net:5173',
 
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),
@@ -78,8 +78,12 @@ const env = {
   },
 
   cors: {
-    origins: (process.env.CORS_ORIGINS || 'http://localhost:5173').split(','),
+    origins: (process.env.CORS_ORIGINS || 'http://localhost:5173,https://dev.gcp.net:5173').split(','),
   },
+  zernio: {
+    apiKey:  process.env.ZERNIO_API_KEY  || '',
+    baseUrl: process.env.ZERNIO_BASE_URL || 'https://api.zernio.com',
+  }
 };
 
 module.exports = env;

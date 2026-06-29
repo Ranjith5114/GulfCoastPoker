@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_BASE || 'http://localhost:3001';
+const BASE = import.meta.env.VITE_API_BASE || 'https://dev.gcp.net:3001';
 const API  = `${BASE}/api/v1`;
 
 // ── Token storage ────────────────────────────────────────────
@@ -146,6 +146,24 @@ export const xApi = {
     }),
   getTimeline: (limit = 10) =>
     apiFetch(`/social/x/timeline?limit=${limit}`),
+};
+
+// ── Zernio cross-posting API ──────────────────────────────────────────────────
+// Wraps POST /v1/posts (Zernio) via backend proxy so the API key stays server-side.
+export const zernioApi = {
+  // List connected accounts; platform: 'facebook' | 'twitter' | null (all)
+  getAccounts: (platform = null) => {
+    const qs = platform ? `?platform=${platform}` : '';
+    return apiFetch(`/social/zernio/accounts${qs}`);
+  },
+  // Publish a post to one or more platforms via Zernio
+  // platforms: [{ platform: 'facebook'|'twitter', accountId: string }]
+  // mediaItems: [{ type: 'image'|'video', url: string, title?: string }]
+  post: ({ content, title, platforms, mediaItems = [], publishNow = true }) =>
+    apiFetch('/social/zernio/post', {
+      method: 'POST',
+      body: JSON.stringify({ content, title, platforms, mediaItems, publishNow }),
+    }),
 };
 
 export default apiFetch;

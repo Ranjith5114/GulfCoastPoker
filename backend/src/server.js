@@ -1,5 +1,8 @@
 require('dotenv').config();
-const http = require('http');
+const fs   = require('fs');
+const path = require('path');
+const http  = require('http');
+const https = require('https');
 const app = require('./app');
 const env = require('./config/environment');
 const redis = require('./config/redis');
@@ -7,7 +10,15 @@ const { testConnection } = require('./config/database');
 const { setupWebSocket } = require('./websocket/wsServer');
 const logger = require('./utils/logger');
 
-const server = http.createServer(app);
+// Use HTTPS when certs/cert.pem and certs/key.pem are present (dev SSL)
+const CERT_DIR  = path.join(__dirname, '..', 'certs');
+const CERT_PATH = path.join(CERT_DIR, 'cert.pem');
+const KEY_PATH  = path.join(CERT_DIR, 'key.pem');
+const useHttps  = fs.existsSync(CERT_PATH) && fs.existsSync(KEY_PATH);
+
+const server = useHttps
+  ? https.createServer({ cert: fs.readFileSync(CERT_PATH), key: fs.readFileSync(KEY_PATH) }, app)
+  : http.createServer(app);
 
 // WebSocket for real-time live update push
 setupWebSocket(server);
@@ -23,13 +34,15 @@ const start = async () => {
     logger.warn('⚠️  Database unavailable — running in mock/fixture mode');
   }
 
+  const proto = useHttps ? 'https' : 'http';
   server.listen(env.port, () => {
     logger.info(`🚀 Gulf Coast Poker API running`, {
       port: env.port,
       env: env.nodeEnv,
-      api: `http://localhost:${env.port}/api/${env.apiVersion}`,
+      api: `${proto}://dev.gcp.net:${env.port}/api/${env.apiVersion}`,
     });
-    logger.info(`📋 Health: http://localhost:${env.port}/health`);
+    logger.info(`📋 Health: ${proto}://dev.gcp.net:${env.port}/health`);
+    if (useHttps) logger.info(`🔒 HTTPS enabled — cert: ${CERT_PATH}`);
   });
 };
 

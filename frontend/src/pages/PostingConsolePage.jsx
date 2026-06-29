@@ -17,12 +17,12 @@ const XIcon = ({ className }) => (
 );
 
 import Layout from '../components/layout/Layout';
-import FacebookPagesSelector from '../components/console/FacebookPagesSelector';
+import ZernioAccountSelector from '../components/console/ZernioAccountSelector';
 import RichTextEditor from '../components/editor/RichTextEditor';
 import { useAuth } from '../context/AuthContext';
 import { useEvents } from '../context/EventContext';
 import { uploadMedia, getMediaType } from '../services/mediaService';
-import { facebookApi, xApi, updatesApi } from '../services/api';
+import { zernioApi, updatesApi } from '../services/api';
 
 const UPDATE_TYPES = [
   { value: 'live_note',   label: 'Live Note / News' },
@@ -93,7 +93,8 @@ export default function PostingConsolePage() {
     channels:   ['website'],
     chipCounts: [],
   });
-  const [selectedFbPageId, setSelectedFbPageId] = useState(null);
+  const [selectedZernioFbAccount, setSelectedZernioFbAccount] = useState(null);
+  const [selectedZernioXAccount,  setSelectedZernioXAccount]  = useState(null);
   const [mediaFiles, setMediaFiles] = useState([]);
   const [uploading,  setUploading]  = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -211,30 +212,47 @@ export default function PostingConsolePage() {
       let xResult  = null;
       let xError   = null;
 
-      // Explicitly call Facebook Graph API POST (POST /api/v1/social/facebook/post)
-      if (form.channels.includes('facebook')) {
-        try {
-          const fbRes = await facebookApi.post(buildFacebookMessage(event), deepLink, selectedFbPageId);
-          fbResult = fbRes?.data ?? fbRes;
-        } catch (err) {
-          fbError = err.message;
-        }
+      // Build Zernio platforms array from selected accounts
+      const zernioPlatforms = [];
+      if (form.channels.includes('facebook') && selectedZernioFbAccount) {
+        zernioPlatforms.push({ platform: 'facebook', accountId: selectedZernioFbAccount });
+      }
+      if (form.channels.includes('twitter') && selectedZernioXAccount) {
+        zernioPlatforms.push({ platform: 'twitter', accountId: selectedZernioXAccount });
       }
 
-      // Explicitly call X API v2 POST (POST /api/v1/social/x/tweet)
-      if (form.channels.includes('twitter')) {
+      if (zernioPlatforms.length > 0) {
         try {
-          const xRes = await xApi.tweet(buildXTweetText(event, deepLink));
-          xResult = xRes?.data ?? xRes;
+          const zRes = await zernioApi.post({
+            content:    buildFacebookMessage(event) + `\n\n${deepLink}`,
+            title:      form.title,
+            platforms:  zernioPlatforms,
+            mediaItems: mediaFiles
+              .filter(f => f.cdnUrl)
+              .map(f => ({ type: f.mediaType === 'audio' ? 'video' : f.mediaType, url: f.cdnUrl, title: f.name })),
+            publishNow: true,
+          });
+          const post = zRes?.data?.post ?? zRes?.post ?? zRes;
+
+          // Extract per-platform results from Zernio response
+          const fbPlat = post?.platforms?.find(p => p.platform === 'facebook');
+          const xPlat  = post?.platforms?.find(p => p.platform === 'twitter');
+          if (zernioPlatforms.some(p => p.platform === 'facebook')) {
+            fbResult = { id: post?._id, url: fbPlat?.postUrl || null };
+          }
+          if (zernioPlatforms.some(p => p.platform === 'twitter')) {
+            xResult  = { id: post?._id, url: xPlat?.postUrl || null };
+          }
         } catch (err) {
-          xError = err.message;
+          const msg = err.message || 'Zernio post failed';
+          if (zernioPlatforms.some(p => p.platform === 'facebook')) fbError = msg;
+          if (zernioPlatforms.some(p => p.platform === 'twitter'))  xError  = msg;
         }
       }
 
       // Write social results back to the update record in the DB
       const socialPayload = {};
       if (fbResult?.id)  { socialPayload.fbPostId  = fbResult.id;  socialPayload.fbPostUrl = fbResult.url; }
-      if (selectedFbPageId) socialPayload.fbPageId = selectedFbPageId;
       if (xResult?.id)   { socialPayload.xPostId   = xResult.id;   socialPayload.xPostUrl  = xResult.url; }
       if (Object.keys(socialPayload).length) {
         await updatesApi.recordSocial(form.eventId, update.id, socialPayload).catch(() => {});
@@ -506,12 +524,25 @@ export default function PostingConsolePage() {
               })}
             </div>
 
-            {/* Facebook page selector — shown when Facebook channel is active */}
+            {/* Zernio account selectors — shown when social channel is active */}
             {form.channels.includes('facebook') && (
-              <FacebookPagesSelector
-                selectedPageId={selectedFbPageId}
-                onChange={setSelectedFbPageId}
-                fbConnectedFlag={fbConnected}
+              <ZernioAccountSelector
+                platform="facebook"
+                label="Facebook"
+                color="#1877F2"
+                Icon={FbIcon}
+                selectedAccountId={selectedZernioFbAccount}
+                onChange={setSelectedZernioFbAccount}
+              />
+            )}
+            {form.channels.includes('twitter') && (
+              <ZernioAccountSelector
+                platform="twitter"
+                label="X / Twitter"
+                color="#1D9BF0"
+                Icon={XIcon}
+                selectedAccountId={selectedZernioXAccount}
+                onChange={setSelectedZernioXAccount}
               />
             )}
           </div>

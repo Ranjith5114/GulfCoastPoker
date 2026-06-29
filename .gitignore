@@ -141,3 +141,6 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Dev SSL certificates (private keys must never be committed)
+backend/certs/*.pem

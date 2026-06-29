@@ -3,6 +3,7 @@ const { body } = require('express-validator');
 const router = express.Router();
 const socialService        = require('../services/socialService');
 const facebookOAuthService = require('../services/facebookOAuthService');
+const zernioService        = require('../services/zernioService');
 const updateService        = require('../services/updateService');
 const eventService         = require('../services/eventService');
 const { authenticate, requireStaff, requireAdmin } = require('../middleware/auth');
@@ -129,6 +130,40 @@ router.get('/x/timeline', authenticate, requireStaff, async (req, res, next) => 
     const limit = Math.min(parseInt(req.query.limit || '10', 10), 100);
     const result = await socialService.getXTimeline(limit);
     R.success(res, result);
+  } catch (err) { next(err); }
+});
+
+// ── Zernio cross-posting ──────────────────────────────────────────────────────
+
+// GET /api/v1/social/zernio/accounts?platform=facebook|twitter
+// Returns connected accounts from the Zernio workspace.
+router.get('/zernio/accounts', authenticate, requireStaff, async (req, res, next) => {
+  try {
+    if (!zernioService.isConfigured()) {
+      return R.success(res, { configured: false, accounts: [] });
+    }
+    const platform = req.query.platform || null;
+    const accounts = await zernioService.listAccounts(platform);
+    R.success(res, { configured: true, accounts });
+  } catch (err) { next(err); }
+});
+
+// POST /api/v1/social/zernio/post — publish a post via Zernio to one or more platforms
+// Body: { content, title?, platforms: [{platform, accountId}], mediaItems?, publishNow? }
+router.post('/zernio/post', authenticate, requireStaff, [
+  body('content').isString().notEmpty().withMessage('content is required'),
+  body('platforms').isArray({ min: 1 }).withMessage('platforms array is required'),
+  body('platforms.*.platform').isIn(['facebook', 'twitter', 'instagram', 'linkedin', 'tiktok'])
+    .withMessage('Invalid platform'),
+  body('platforms.*.accountId').isString().notEmpty().withMessage('accountId required per platform'),
+], validate, async (req, res, next) => {
+  try {
+    if (!zernioService.isConfigured()) {
+      return R.error(res, 'Zernio API key is not configured', 503);
+    }
+    const { content, title, platforms, mediaItems, publishNow = true } = req.body;
+    const result = await zernioService.createPost({ content, title, platforms, mediaItems, publishNow });
+    R.success(res, result, 201);
   } catch (err) { next(err); }
 });
 
