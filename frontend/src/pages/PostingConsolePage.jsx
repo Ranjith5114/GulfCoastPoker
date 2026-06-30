@@ -18,11 +18,20 @@ const XIcon = ({ className }) => (
 
 import Layout from '../components/layout/Layout';
 import ZernioAccountSelector from '../components/console/ZernioAccountSelector';
+import BufferChannelSelector from '../components/console/BufferChannelSelector';
 import RichTextEditor from '../components/editor/RichTextEditor';
 import { useAuth } from '../context/AuthContext';
 import { useEvents } from '../context/EventContext';
 import { uploadMedia, getMediaType } from '../services/mediaService';
-import { zernioApi, updatesApi } from '../services/api';
+import { zernioApi, bufferApi, updatesApi } from '../services/api';
+
+// ── Social provider toggle ────────────────────────────────────────────────────
+// Priority: VITE_SOCIAL_PROVIDER env var → localStorage → 'zernio'
+const ENV_PROVIDER = import.meta.env.VITE_SOCIAL_PROVIDER || null;
+const STORAGE_KEY  = 'gcp_social_provider';
+
+const readProvider  = () => ENV_PROVIDER || localStorage.getItem(STORAGE_KEY) || 'zernio';
+const writeProvider = (p) => { if (!ENV_PROVIDER) localStorage.setItem(STORAGE_KEY, p); };
 
 const UPDATE_TYPES = [
   { value: 'live_note',   label: 'Live Note / News' },
@@ -93,8 +102,13 @@ export default function PostingConsolePage() {
     channels:   ['website'],
     chipCounts: [],
   });
+  const [socialProvider,          setSocialProvider]          = useState(readProvider);
   const [selectedZernioFbAccount, setSelectedZernioFbAccount] = useState(null);
   const [selectedZernioXAccount,  setSelectedZernioXAccount]  = useState(null);
+  const [selectedBufferFbChannel, setSelectedBufferFbChannel] = useState(null); // {id, service}
+  const [selectedBufferXChannel,  setSelectedBufferXChannel]  = useState(null); // {id, service}
+
+  const handleProviderSwitch = (p) => { setSocialProvider(p); writeProvider(p); };
   const [mediaFiles, setMediaFiles] = useState([]);
   const [uploading,  setUploading]  = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -160,19 +174,22 @@ export default function PostingConsolePage() {
     return result;
   };
 
+  const getPlainContent = () => form.content.replace(/<[^>]*>/g, '').trim();
+
   const buildFacebookMessage = (event) => [
     event ? `🃏 ${event.shortTitle || event.title}` : '',
     '',
     `📢 ${form.title}`,
     '',
-    form.content,
+    getPlainContent(),
     '',
     '#GulfCoastPoker #PokerTournament #LivePoker',
   ].filter(Boolean).join('\n');
 
   const buildXTweetText = (event, link) => {
     const header = event ? `🃏 ${event.shortTitle || event.title}` : '';
-    const body   = form.content.length > 200 ? form.content.slice(0, 199) + '…' : form.content;
+    const plain  = getPlainContent();
+    const body   = plain.length > 200 ? plain.slice(0, 199) + '…' : plain;
     const tags   = '#GulfCoastPoker #Poker';
     return `${header}\n\n${form.title}\n\n${body}\n\n${link}\n\n${tags}`.slice(0, 280);
   };
@@ -212,41 +229,76 @@ export default function PostingConsolePage() {
       let xResult  = null;
       let xError   = null;
 
-      // Build Zernio platforms array from selected accounts
-      const zernioPlatforms = [];
-      if (form.channels.includes('facebook') && selectedZernioFbAccount) {
-        zernioPlatforms.push({ platform: 'facebook', accountId: selectedZernioFbAccount });
-      }
-      if (form.channels.includes('twitter') && selectedZernioXAccount) {
-        zernioPlatforms.push({ platform: 'twitter', accountId: selectedZernioXAccount });
-      }
+      const postContent = buildFacebookMessage(event) + `\n\n${deepLink}`;
+      const mediaAssets = mediaFiles
+        .filter(f => f.cdnUrl)
+        .map(f => ({ url: f.cdnUrl, type: f.mediaType === 'audio' ? 'video' : f.mediaType }));
 
-      if (zernioPlatforms.length > 0) {
-        try {
-          const zRes = await zernioApi.post({
-            content:    buildFacebookMessage(event) + `\n\n${deepLink}`,
-            title:      form.title,
-            platforms:  zernioPlatforms,
-            mediaItems: mediaFiles
-              .filter(f => f.cdnUrl)
-              .map(f => ({ type: f.mediaType === 'audio' ? 'video' : f.mediaType, url: f.cdnUrl, title: f.name })),
-            publishNow: true,
-          });
-          const post = zRes?.data?.post ?? zRes?.post ?? zRes;
+      const wantFacebook = form.channels.includes('facebook');
+      const wantTwitter  = form.channels.includes('twitter');
 
-          // Extract per-platform results from Zernio response
-          const fbPlat = post?.platforms?.find(p => p.platform === 'facebook');
-          const xPlat  = post?.platforms?.find(p => p.platform === 'twitter');
-          if (zernioPlatforms.some(p => p.platform === 'facebook')) {
-            fbResult = { id: post?._id, url: fbPlat?.postUrl || null };
+      if (socialProvider === 'buffer') {
+        // ── Buffer provider ─────────────────────────────────────────────────
+        const bufferChannels = [
+          ...(wantFacebook && selectedBufferFbChannel ? [selectedBufferFbChannel] : []),
+          ...(wantTwitter  && selectedBufferXChannel  ? [selectedBufferXChannel]  : []),
+        ];
+
+        if (bufferChannels.length > 0) {
+          try {
+            const bRes     = await bufferApi.post({ channels: bufferChannels, text: postContent, assets: mediaAssets, publishNow: true });
+            const results  = bRes?.data?.results ?? bRes?.results ?? [];
+
+            const fbEntry  = results.find(r => r.channelId === selectedBufferFbChannel?.id);
+            const xEntry   = results.find(r => r.channelId === selectedBufferXChannel?.id);
+
+            if (wantFacebook && fbEntry) {
+              fbEntry.success
+                ? (fbResult = { id: fbEntry.postId, url: null })
+                : (fbError  = fbEntry.error || 'Buffer Facebook post failed');
+            }
+            if (wantTwitter && xEntry) {
+              xEntry.success
+                ? (xResult  = { id: xEntry.postId, url: null })
+                : (xError   = xEntry.error || 'Buffer X post failed');
+            }
+          } catch (err) {
+            const msg = err.message || 'Buffer post failed';
+            if (wantFacebook) fbError = msg;
+            if (wantTwitter)  xError  = msg;
           }
-          if (zernioPlatforms.some(p => p.platform === 'twitter')) {
-            xResult  = { id: post?._id, url: xPlat?.postUrl || null };
+        }
+      } else {
+        // ── Zernio provider ─────────────────────────────────────────────────
+        const zernioPlatforms = [
+          ...(wantFacebook && selectedZernioFbAccount ? [{ platform: 'facebook', accountId: selectedZernioFbAccount }] : []),
+          ...(wantTwitter  && selectedZernioXAccount  ? [{ platform: 'twitter',  accountId: selectedZernioXAccount  }] : []),
+        ];
+
+        if (zernioPlatforms.length > 0) {
+          try {
+            const zRes = await zernioApi.post({
+              content:    postContent,
+              title:      form.title,
+              platforms:  zernioPlatforms,
+              mediaItems: mediaAssets.map(a => ({ type: a.type, url: a.url })),
+              publishNow: true,
+            });
+            const post   = zRes?.data?.post ?? zRes?.post ?? zRes;
+            const fbPlat = post?.platforms?.find(p => p.platform === 'facebook');
+            const xPlat  = post?.platforms?.find(p => p.platform === 'twitter');
+
+            if (wantFacebook && zernioPlatforms.some(p => p.platform === 'facebook')) {
+              fbResult = { id: post?._id, url: fbPlat?.postUrl || null };
+            }
+            if (wantTwitter && zernioPlatforms.some(p => p.platform === 'twitter')) {
+              xResult  = { id: post?._id, url: xPlat?.postUrl || null };
+            }
+          } catch (err) {
+            const msg = err.message || 'Zernio post failed';
+            if (wantFacebook) fbError = msg;
+            if (wantTwitter)  xError  = msg;
           }
-        } catch (err) {
-          const msg = err.message || 'Zernio post failed';
-          if (zernioPlatforms.some(p => p.platform === 'facebook')) fbError = msg;
-          if (zernioPlatforms.some(p => p.platform === 'twitter'))  xError  = msg;
         }
       }
 
@@ -495,7 +547,39 @@ export default function PostingConsolePage() {
 
           {/* Channels */}
           <div className="card">
-            <h2 className="text-white font-semibold mb-1">Publish Channels</h2>
+            <div className="flex items-start justify-between mb-1 gap-4">
+              <h2 className="text-white font-semibold">Publish Channels</h2>
+
+              {/* Social provider toggle — only shown when social channels may be used */}
+              <div className="flex items-center gap-1 bg-poker-surface rounded-lg p-1 border border-poker-border">
+                <button
+                  type="button"
+                  onClick={() => handleProviderSwitch('zernio')}
+                  disabled={!!ENV_PROVIDER}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
+                    socialProvider === 'zernio'
+                      ? 'bg-poker-gold text-poker-dark'
+                      : 'text-poker-muted hover:text-white'
+                  } disabled:opacity-50 disabled:cursor-not-allowed`}
+                  title={ENV_PROVIDER ? `Provider locked to "${ENV_PROVIDER}" by VITE_SOCIAL_PROVIDER` : 'Switch to Zernio'}
+                >
+                  Zernio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleProviderSwitch('buffer')}
+                  disabled={!!ENV_PROVIDER}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
+                    socialProvider === 'buffer'
+                      ? 'bg-poker-gold text-poker-dark'
+                      : 'text-poker-muted hover:text-white'
+                  } disabled:opacity-50 disabled:cursor-not-allowed`}
+                  title={ENV_PROVIDER ? `Provider locked to "${ENV_PROVIDER}" by VITE_SOCIAL_PROVIDER` : 'Switch to Buffer'}
+                >
+                  Buffer
+                </button>
+              </div>
+            </div>
             <p className="text-poker-muted text-xs mb-4">
               Select where this update gets posted. Social posts include a link back to the website.
             </p>
@@ -524,8 +608,8 @@ export default function PostingConsolePage() {
               })}
             </div>
 
-            {/* Zernio account selectors — shown when social channel is active */}
-            {form.channels.includes('facebook') && (
+            {/* Social account / channel selectors — shown when a social channel is active */}
+            {form.channels.includes('facebook') && socialProvider === 'zernio' && (
               <ZernioAccountSelector
                 platform="facebook"
                 label="Facebook"
@@ -535,7 +619,7 @@ export default function PostingConsolePage() {
                 onChange={setSelectedZernioFbAccount}
               />
             )}
-            {form.channels.includes('twitter') && (
+            {form.channels.includes('twitter') && socialProvider === 'zernio' && (
               <ZernioAccountSelector
                 platform="twitter"
                 label="X / Twitter"
@@ -543,6 +627,24 @@ export default function PostingConsolePage() {
                 Icon={XIcon}
                 selectedAccountId={selectedZernioXAccount}
                 onChange={setSelectedZernioXAccount}
+              />
+            )}
+            {form.channels.includes('facebook') && socialProvider === 'buffer' && (
+              <BufferChannelSelector
+                platform="facebook"
+                label="Facebook"
+                color="#1877F2"
+                selectedChannel={selectedBufferFbChannel}
+                onChange={setSelectedBufferFbChannel}
+              />
+            )}
+            {form.channels.includes('twitter') && socialProvider === 'buffer' && (
+              <BufferChannelSelector
+                platform="twitter"
+                label="X / Twitter"
+                color="#1D9BF0"
+                selectedChannel={selectedBufferXChannel}
+                onChange={setSelectedBufferXChannel}
               />
             )}
           </div>

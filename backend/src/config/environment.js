@@ -30,6 +30,7 @@ const env = {
     ssl: process.env.DB_SSL === 'true',
     poolMin: parseInt(process.env.DB_POOL_MIN || '2', 10),
     poolMax: parseInt(process.env.DB_POOL_MAX || '10', 10),
+    database_url: process.env.DATABASE_URL || '',
   },
 
   redis: {
@@ -83,7 +84,23 @@ const env = {
   zernio: {
     apiKey:  process.env.ZERNIO_API_KEY  || '',
     baseUrl: process.env.ZERNIO_BASE_URL || 'https://api.zernio.com',
-  }
+  },
+
+  buffer: {
+    apiKey:  process.env.BUFFER_API_KEY  || '',
+    apiUrl:  process.env.BUFFER_API_URL  || 'https://api.buffer.com',
+  },
+
+  // 'zernio' | 'buffer' — controls which social provider the backend defaults to.
+  // Frontend can override per-session via its own VITE_SOCIAL_PROVIDER env var.
+  socialProvider: process.env.SOCIAL_PROVIDER || 'zernio',
+
+  supabase: {
+    url:               process.env.SUPABASE_URL               || '',
+    serviceRoleKey:    process.env.SUPABASE_SERVICE_ROLE_KEY   || '',
+    storageBucket:     process.env.SUPABASE_STORAGE_BUCKET     || 'gcp_test_media',
+    presignExpires:    parseInt(process.env.SUPABASE_PRESIGN_EXPIRES || '3600', 10),
+  },
 };
 
 module.exports = env;

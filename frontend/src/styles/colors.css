@@ -16,9 +16,11 @@
   --color-15: #904824;  /* burnt orange-red (danger / primary CTA) */
   --color-16: #B47830;  /* amber */
   --color-17: #C0A884;  /* warm tan/champagne */
-  --color-18: #F0A014;  /* bright gold (primary accent) */
+  --color-18: #3C8CB4;  /* bright gold (primary accent) */
   --color-19: #606054;  /* olive gray (footer) */
   --color-20: #FFFFFF;  /* white (primary text) */
+  --color-21: #407194;  /* light gray (secondary bg) */
+  --color-22: #F0A014;  /* light gray (secondary bg) */
 
   /* Semantic helpers (stable names used across components) */
   --color-border:  rgba(60, 120, 168, 0.22);  /* subtle steel-blue border */

@@ -19,8 +19,9 @@ export default function Header() {
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2.5 group">
             <div className="w-9 h-9 rounded-lg flex items-center justify-center transition-all group-hover:scale-105"
-              style={{ backgroundColor: 'var(--color-18)' }}>
-              <Spade className="w-5 h-5" style={{ color: 'var(--color-1)' }} />
+              style={{ backgroundColor: 'var(--color-20)' }}>
+              {/* <Spade className="w-5 h-5" style={{ color: 'var(--color-1)' }} /> */}
+              <img src="/public/logo.png" alt="Logo" className="w-5 h-5" />
             </div>
             <div className="hidden sm:block">
               <div className="font-bold text-sm leading-tight font-display"

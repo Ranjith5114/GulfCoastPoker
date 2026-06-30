@@ -3,20 +3,24 @@ const env = require('./environment');
 const logger = require('../utils/logger');
 
 const poolConfig = {
-  host: env.db.host,
-  port: env.db.port,
-  database: env.db.name,
-  user: env.db.user,
-  password: env.db.password,
-  min: env.db.poolMin,
-  max: env.db.poolMax,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  // host: env.db.host,
+  // port: env.db.port,
+  // database: env.db.name,
+  // user: env.db.user,
+  // password: env.db.password,
+  // min: env.db.poolMin,
+  // max: env.db.poolMax,
+  // idleTimeoutMillis: 30000,
+  // connectionTimeoutMillis: 5000,
+  connectionString: env.db.database_url || undefined,
+   ssl: {
+    rejectUnauthorized: false, // ✅ required for most cloud DBs
+  }
 };
 
-if (env.db.ssl) {
-  poolConfig.ssl = { rejectUnauthorized: true };
-}
+// if (env.db.ssl) {
+//   poolConfig.ssl = { rejectUnauthorized: true };
+// }
 
 const pool = new Pool(poolConfig);
 

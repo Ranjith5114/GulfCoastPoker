@@ -33,7 +33,7 @@ async function apiFetch(path, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.message || `HTTP ${res.status}`);
+    const err = new Error(data.error.message || `HTTP ${res.status}`);
     err.status = res.status;
     err.data   = data;
     throw err;
@@ -146,6 +146,23 @@ export const xApi = {
     }),
   getTimeline: (limit = 10) =>
     apiFetch(`/social/x/timeline?limit=${limit}`),
+};
+
+// ── Buffer cross-posting API ──────────────────────────────────────────────────
+// Wraps GET /social/buffer/channels and POST /social/buffer/post via backend proxy.
+export const bufferApi = {
+  // List connected Buffer channels; platform: 'facebook' | 'twitter' | null (all)
+  getChannels: (platform = null) => {
+    const qs = platform ? `?platform=${platform}` : '';
+    return apiFetch(`/social/buffer/channels${qs}`);
+  },
+  // Publish a post via Buffer
+  // channels: [{ id, service }], assets: [{ url, type }]
+  post: ({ channels, text, assets = [], publishNow = true }) =>
+    apiFetch('/social/buffer/post', {
+      method: 'POST',
+      body: JSON.stringify({ channels, text, assets, publishNow }),
+    }),
 };
 
 // ── Zernio cross-posting API ──────────────────────────────────────────────────

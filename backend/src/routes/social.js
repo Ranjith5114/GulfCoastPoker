@@ -4,6 +4,7 @@ const router = express.Router();
 const socialService        = require('../services/socialService');
 const facebookOAuthService = require('../services/facebookOAuthService');
 const zernioService        = require('../services/zernioService');
+const bufferService        = require('../services/bufferService');
 const updateService        = require('../services/updateService');
 const eventService         = require('../services/eventService');
 const { authenticate, requireStaff, requireAdmin } = require('../middleware/auth');
@@ -165,6 +166,91 @@ router.post('/zernio/post', authenticate, requireStaff, [
     const result = await zernioService.createPost({ content, title, platforms, mediaItems, publishNow });
     R.success(res, result, 201);
   } catch (err) { next(err); }
+});
+
+// ── Buffer cross-posting ──────────────────────────────────────────────────────
+
+// GET /api/v1/social/buffer/debug — step-by-step diagnosis
+router.get('/buffer/debug', authenticate, requireStaff, async (req, res, next) => {
+  const env   = require('../config/environment');
+  const axios = require('axios');
+  const out   = {};
+
+  if (!bufferService.isConfigured()) {
+    return R.error(res, 'BUFFER_API_KEY is not set', 503);
+  }
+  out.apiKeyPrefix = env.buffer.apiKey.slice(0, 8) + '…';
+
+  // Step 1: raw account query
+  try {
+    const r1 = await axios.post(env.buffer.apiUrl,
+      { query: '{ account { id name organizations { id name } } }' },
+      { headers: { Authorization: `Bearer ${env.buffer.apiKey}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+    );
+    out.accountQuery = { status: r1.status, data: r1.data };
+  } catch (e) {
+    out.accountQuery = { error: e.message, response: e.response?.data };
+  }
+
+  // Step 2: channels query using first org id if we got it
+  const orgId = out.accountQuery?.data?.data?.account?.organizations?.[0]?.id;
+  out.orgId = orgId || null;
+
+  if (orgId) {
+    try {
+      const r2 = await axios.post(env.buffer.apiUrl,
+        { query: `{ channels(input: { organizationId: "${orgId}" }) { id name service avatar } }` },
+        { headers: { Authorization: `Bearer ${env.buffer.apiKey}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+      );
+      out.channelsQuery = { status: r2.status, data: r2.data };
+    } catch (e) {
+      out.channelsQuery = { error: e.message, response: e.response?.data };
+    }
+  }
+
+  R.success(res, out);
+});
+
+// GET /api/v1/social/buffer/channels?platform=facebook|twitter
+router.get('/buffer/channels', authenticate, requireStaff, async (req, res, next) => {
+  try {
+    if (!bufferService.isConfigured()) {
+      return R.success(res, { configured: false, channels: [] });
+    }
+    const platform = req.query.platform || null;
+    const channels = await bufferService.getChannels(platform);
+    R.success(res, { configured: true, channels });
+  } catch (err) { next(err); }
+});
+
+// POST /api/v1/social/buffer/post
+// Body: { channels: [{id, service}][], text: string, assets?: [{url,type}][], publishNow?: bool }
+router.post('/buffer/post', authenticate, requireStaff, [
+  body('channels').isArray({ min: 1 }).withMessage('channels array is required'),
+  body('channels.*.id').isString().notEmpty().withMessage('channels[].id is required'),
+  body('channels.*.service').isString().notEmpty().withMessage('channels[].service is required'),
+  body('text').isString().notEmpty().withMessage('text is required'),
+  body('assets').optional().isArray(),
+  body('publishNow').optional().isBoolean(),
+], validate, async (req, res, next) => {
+  try {
+    if (!bufferService.isConfigured()) {
+      return R.error(res, 'Buffer API key is not configured', 503);
+    }
+    const { channels, text, assets = [], publishNow = true } = req.body;
+    const results = await bufferService.crossPost({ channels, text, assets, publishNow });
+    R.success(res, { results }, 201);
+  } catch (err) { next(err); }
+});
+
+// GET /api/v1/social/provider — returns which social provider is active server-side
+router.get('/provider', authenticate, requireStaff, (req, res) => {
+  const env = require('../config/environment');
+  R.success(res, {
+    provider:        env.socialProvider,
+    zernioReady:     !!env.zernio.apiKey,
+    bufferReady:     !!env.buffer.apiKey,
+  });
 });
 
 // POST /api/v1/social/test — test connectivity to social APIs

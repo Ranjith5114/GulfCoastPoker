@@ -27,7 +27,7 @@ const start = async () => {
   // Non-fatal startup checks
   const [dbOk] = await Promise.allSettled([
     testConnection(),
-    redis.connect(),
+    // redis.connect(),
   ]);
 
   if (dbOk.status === 'rejected' || dbOk.value === false) {
