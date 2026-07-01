@@ -39,6 +39,7 @@ const formatEvent = (row) => ({
   structure: row.structure || {},
   schedule: row.schedule || [],
   thumbnailUrl: row.thumbnail_url,
+  description: row.description,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -100,13 +101,14 @@ const createEvent = async (data, userId) => {
       `INSERT INTO events
          (title, short_title, status, featured, start_date, end_date,
           venue_name, venue_address, venue_room, buy_in, guarantee,
-          structure, schedule, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          structure, schedule, thumbnail_url, description, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        RETURNING *`,
       [data.title, data.shortTitle, data.status || 'upcoming', data.featured || false,
        data.startDate, data.endDate, data.venue.name, data.venue.address, data.venue.room,
        data.buyIn, data.guarantee, JSON.stringify(data.structure || {}),
-       JSON.stringify(data.schedule || []), userId]
+       JSON.stringify(data.schedule || []), data.thumbnailUrl || null,
+       data.description || null, userId]
     );
     await redis.del(listCacheKey());
     return formatEvent(result.rows[0]);
@@ -127,6 +129,7 @@ const updateEvent = async (id, data) => {
       startDate: 'start_date', endDate: 'end_date', buyIn: 'buy_in', guarantee: 'guarantee',
       totalEntries: 'total_entries', prizePool: 'prize_pool', playersRemaining: 'players_remaining',
       winnerName: 'winner_name', winnerPrize: 'winner_prize', thumbnailUrl: 'thumbnail_url',
+      description: 'description',
     };
     for (const [key, col] of Object.entries(map)) {
       if (data[key] !== undefined) { params.push(data[key]); fields.push(`${col} = $${params.length}`); }

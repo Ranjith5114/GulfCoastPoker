@@ -151,6 +151,7 @@ router.get('/zernio/accounts', authenticate, requireStaff, async (req, res, next
 
 // POST /api/v1/social/zernio/post — publish a post via Zernio to one or more platforms
 // Body: { content, title?, platforms: [{platform, accountId}], mediaItems?, publishNow? }
+// Always returns 200 with { success, post?, error?, attempts } — update is already saved, errors are informational.
 router.post('/zernio/post', authenticate, requireStaff, [
   body('content').isString().notEmpty().withMessage('content is required'),
   body('platforms').isArray({ min: 1 }).withMessage('platforms array is required'),
@@ -160,11 +161,20 @@ router.post('/zernio/post', authenticate, requireStaff, [
 ], validate, async (req, res, next) => {
   try {
     if (!zernioService.isConfigured()) {
-      return R.error(res, 'Zernio API key is not configured', 503);
+      return R.success(res, { success: false, error: 'Zernio API key is not configured', attempts: 0 });
     }
     const { content, title, platforms, mediaItems, publishNow = true } = req.body;
-    const result = await zernioService.createPost({ content, title, platforms, mediaItems, publishNow });
-    R.success(res, result, 201);
+    try {
+      const result = await zernioService.createPost({ content, title, platforms, mediaItems, publishNow });
+      R.success(res, { success: true, post: result, attempts: result.attempts ?? 1 }, 201);
+    } catch (postErr) {
+      // Auto-retry already exhausted inside zernioService — surface structured error
+      R.success(res, {
+        success:  false,
+        error:    postErr.message,
+        attempts: postErr.attempts ?? 1,
+      });
+    }
   } catch (err) { next(err); }
 });
 
@@ -225,6 +235,7 @@ router.get('/buffer/channels', authenticate, requireStaff, async (req, res, next
 
 // POST /api/v1/social/buffer/post
 // Body: { channels: [{id, service}][], text: string, assets?: [{url,type}][], publishNow?: bool }
+// Always returns 200 with { results: [{channelId, service, success, postId?, error?, attempts}] }
 router.post('/buffer/post', authenticate, requireStaff, [
   body('channels').isArray({ min: 1 }).withMessage('channels array is required'),
   body('channels.*.id').isString().notEmpty().withMessage('channels[].id is required'),
@@ -235,9 +246,15 @@ router.post('/buffer/post', authenticate, requireStaff, [
 ], validate, async (req, res, next) => {
   try {
     if (!bufferService.isConfigured()) {
-      return R.error(res, 'Buffer API key is not configured', 503);
+      return R.success(res, {
+        results: req.body.channels.map(ch => ({
+          channelId: ch.id, service: ch.service,
+          success: false, error: 'Buffer API key is not configured', attempts: 0,
+        })),
+      });
     }
     const { channels, text, assets = [], publishNow = true } = req.body;
+    // crossPost internally retries each channel — always resolves, never throws
     const results = await bufferService.crossPost({ channels, text, assets, publishNow });
     R.success(res, { results }, 201);
   } catch (err) { next(err); }

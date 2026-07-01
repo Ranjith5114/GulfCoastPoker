@@ -32,10 +32,11 @@ export default function LoginPage() {
 
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4"
+          {/* <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4"
             style={{ backgroundColor: 'var(--color-18)' }}>
             <Spade className="w-9 h-9" style={{ color: 'var(--color-1)' }} />
-          </div>
+          </div> */}
+          <img src="/logo.png" alt="Gulf Coast Poker" className="mx-auto mb-4 w-20 h-20" />
           <h1 className="text-2xl font-bold font-display" style={{ color: 'var(--color-20)' }}>
             Gulf Coast Poker
           </h1>
@@ -87,7 +88,7 @@ export default function LoginPage() {
           </form>
 
           {/* Demo credentials */}
-          <div className="mt-5 pt-5" style={{ borderTop: '1px solid var(--color-border)' }}>
+          {/* <div className="mt-5 pt-5" style={{ borderTop: '1px solid var(--color-border)' }}>
             <p className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--color-2)' }}>
               Demo Credentials
             </p>
@@ -110,7 +111,7 @@ export default function LoginPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </div> */}
         </div>
 
         <p className="text-center text-sm mt-6" style={{ color: 'var(--color-5)' }}>

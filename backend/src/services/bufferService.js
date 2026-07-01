@@ -1,6 +1,7 @@
 const axios  = require('axios');
 const env    = require('../config/environment');
 const logger = require('../utils/logger');
+const { withRetry } = require('../utils/withRetry');
 
 const isConfigured = () => !!env.buffer.apiKey;
 
@@ -21,12 +22,13 @@ const gql = async (query, variables = {}) => {
       }
     );
   } catch (axiosErr) {
-    // Capture the full Buffer error response body on 4xx/5xx
     const body   = axiosErr.response?.data;
     const status = axiosErr.response?.status;
     logger.error('Buffer HTTP error', { status, body });
     const detail = body?.errors?.[0]?.message || body?.message || JSON.stringify(body) || axiosErr.message;
-    throw new Error(`Buffer API ${status}: ${detail}`);
+    const httpErr = new Error(`Buffer API ${status}: ${detail}`);
+    httpErr.status = status; // preserve for withRetry — auth/4xx errors won't be retried
+    throw httpErr;
   }
 
   if (res.data.errors?.length) {
@@ -38,7 +40,6 @@ const gql = async (query, variables = {}) => {
 };
 
 // ── Step 1: resolve the first organisation ID ─────────────────────────────────
-// Buffer requires an orgId to list channels. Most accounts have exactly one.
 
 let _cachedOrgId = null;
 
@@ -69,9 +70,6 @@ const getOrganizationId = async () => {
 };
 
 // ── Step 2: list channels, optionally filtered by platform ────────────────────
-// Buffer service name variants observed in the wild:
-//   Facebook : 'facebook' | 'facebook_page' | 'facebook_group'
-//   Twitter/X: 'twitter'  | 'x'
 
 const SERVICE_MAP = {
   facebook: ['facebook', 'facebook_page', 'facebook_group'],
@@ -81,7 +79,6 @@ const SERVICE_MAP = {
 const getChannels = async (platform = null) => {
   const orgId = await getOrganizationId();
 
-  // Try with inline string first (avoids variable type mismatch)
   const data = await gql(`
     query GetChannels {
       channels(input: { organizationId: "${orgId}" }) {
@@ -108,9 +105,6 @@ const isFacebook = (service) =>
   ['facebook', 'facebook_page', 'facebook_group'].includes(service);
 
 // ── Step 3: create a post on a single channel ─────────────────────────────────
-// service  — the Buffer `service` string for this channel (e.g. 'facebook_page', 'twitter')
-// assets   — [{ url, type: 'image'|'video' }] must be public HTTPS CDN URLs
-// publishNow — true: schedule 60 s in the future (Buffer rejects "now"); false: add to queue
 
 const createPost = async ({ channelId, service = '', text, assets = [], publishNow = true }) => {
   const assetItems = assets.map(a =>
@@ -123,11 +117,9 @@ const createPost = async ({ channelId, service = '', text, assets = [], publishN
     text,
     channelId,
     schedulingType: 'automatic',
-    // addToQueue for immediate; customScheduled 60 s ahead avoids "dueAt must be in the future"
     mode: publishNow ? 'customScheduled' : 'addToQueue',
     ...(publishNow ? { dueAt: new Date(Date.now() + 60_000).toISOString() } : {}),
     ...(assetItems.length ? { assets: assetItems } : {}),
-    // Facebook channels require explicit post type — stories/reels not supported here
     ...(isFacebook(service) ? { metadata: { facebook: { type: 'post' } } } : {}),
   };
 
@@ -160,27 +152,40 @@ const createPost = async ({ channelId, service = '', text, assets = [], publishN
   return result?.post ?? result;
 };
 
-// ── Cross-post to multiple channels (one call per channel) ────────────────────
+// ── Cross-post to multiple channels with per-channel auto-retry ───────────────
 // channels: [{ id: string, service: string }]
+// Returns: [{ channelId, service, success, postId?, dueAt?, attempts, error? }]
 
 const crossPost = async ({ channels, text, assets = [], publishNow = true }) => {
   if (!isConfigured()) {
     logger.warn('Buffer API key not configured — post skipped');
-    return { skipped: true, reason: 'credentials_missing' };
+    return channels.map(ch => ({
+      channelId: ch.id,
+      service:   ch.service,
+      success:   false,
+      skipped:   true,
+      error:     'Buffer API key not configured',
+      attempts:  0,
+    }));
   }
 
   logger.info('Buffer crossPost', { channelCount: channels.length, publishNow });
 
-  const results = await Promise.allSettled(
-    channels.map(ch => createPost({ channelId: ch.id, service: ch.service, text, assets, publishNow }))
+  const settled = await Promise.allSettled(
+    channels.map(ch =>
+      withRetry(
+        () => createPost({ channelId: ch.id, service: ch.service, text, assets, publishNow }),
+        { attempts: 3, baseDelay: 1000, label: `buffer:createPost[${ch.service}:${ch.id}]` }
+      )
+    )
   );
 
-  return results.map((r, i) => ({
+  return settled.map((r, i) => ({
     channelId: channels[i].id,
     service:   channels[i].service,
     ...(r.status === 'fulfilled'
-      ? { success: true,  postId: r.value?.id, dueAt: r.value?.dueAt }
-      : { success: false, error: r.reason?.message }),
+      ? { success: true,  postId: r.value.result?.id, dueAt: r.value.result?.dueAt, attempts: r.value.attempts }
+      : { success: false, error:  r.reason?.message,  attempts: r.reason?.attempts ?? 1 }),
   }));
 };
 

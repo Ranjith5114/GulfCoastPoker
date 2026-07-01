@@ -1,8 +1,9 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
   Send, Upload, X, Globe, ImageIcon, Volume2,
-  Video, AlertCircle, CheckCircle, Plus, Minus, ArrowLeft
+  Video, AlertCircle, CheckCircle, Plus, Minus, ArrowLeft,
+  RefreshCw, Loader2, ExternalLink
 } from 'lucide-react';
 
 const FbIcon = ({ className }) => (
@@ -46,6 +47,119 @@ const CHANNELS = [
   { id: 'facebook', label: 'Facebook',   Icon: FbIcon, activeClass: 'border-[#1877F2]   bg-[#1877F2]/10   text-[#1877F2]' },
   { id: 'twitter',  label: 'X / Twitter',Icon: XIcon,  activeClass: 'border-poker-teal  bg-poker-teal/10  text-poker-teal' },
 ];
+
+// ── Social result banner with per-channel status + retry ─────────────────────
+function SocialResultBanner({ result, onRetry, onDismiss, retrying }) {
+  if (!result) return null;
+
+  const channelDefs = [
+    { key: 'website',  label: 'Website',     Icon: Globe,  color: '#3C8CB4' },
+    { key: 'facebook', label: 'Facebook',    Icon: FbIcon, color: '#1877F2' },
+    { key: 'twitter',  label: 'X / Twitter', Icon: XIcon,  color: '#1D9BF0' },
+  ];
+
+  const anyFailure = result.channels.some(ch => {
+    if (ch === 'facebook') return !!result.social?.facebook?.error;
+    if (ch === 'twitter')  return !!result.social?.twitter?.error;
+    return false;
+  });
+
+  return (
+    <div className="mb-6 rounded-xl overflow-hidden"
+      style={{ border: `1px solid ${anyFailure ? 'rgba(144,72,36,0.4)' : 'rgba(140,240,220,0.3)'}` }}>
+
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3"
+        style={{ backgroundColor: anyFailure ? 'rgba(144,72,36,0.12)' : 'rgba(140,240,220,0.08)' }}>
+        <div className="flex items-center gap-2">
+          {anyFailure
+            ? <AlertCircle className="w-4 h-4" style={{ color: 'var(--color-15)' }} />
+            : <CheckCircle className="w-4 h-4" style={{ color: 'var(--color-3)' }} />}
+          <span className="font-semibold text-sm" style={{ color: anyFailure ? 'var(--color-15)' : 'var(--color-3)' }}>
+            {anyFailure ? 'Posted — some channels need attention' : 'Update posted successfully!'}
+          </span>
+        </div>
+        <button onClick={onDismiss} className="opacity-50 hover:opacity-100 transition-opacity">
+          <X className="w-4 h-4" style={{ color: 'var(--color-10)' }} />
+        </button>
+      </div>
+
+      {/* Per-channel rows */}
+      <div style={{ backgroundColor: 'var(--color-9)' }}>
+        {result.channels.map(ch => {
+          const def  = channelDefs.find(d => d.key === ch);
+          if (!def) return null;
+          const { Icon, label, color } = def;
+          const s = result.social?.[ch === 'twitter' ? 'twitter' : ch]; // website has no social entry
+          const isRetrying = retrying?.[ch];
+
+          if (ch === 'website') {
+            return (
+              <div key={ch} className="flex items-center gap-3 px-4 py-3 border-b"
+                style={{ borderColor: 'var(--color-border)' }}>
+                <Icon className="w-4 h-4 flex-shrink-0" style={{ color }} />
+                <span className="text-sm flex-1" style={{ color: 'var(--color-20)' }}>{label}</span>
+                <span className="text-xs font-semibold" style={{ color: 'var(--color-3)' }}>✓ Published</span>
+                <Link to={`/events/${result.eventId}#${result.updateId}`}
+                  className="text-xs flex items-center gap-1 hover:opacity-80"
+                  style={{ color: 'var(--color-7)' }}>
+                  View <ExternalLink className="w-3 h-3" />
+                </Link>
+              </div>
+            );
+          }
+
+          if (!s) return null; // channel wasn't attempted
+
+          return (
+            <div key={ch} className="flex items-center gap-3 px-4 py-3 border-b last:border-0"
+              style={{ borderColor: 'var(--color-border)' }}>
+              <Icon className="w-4 h-4 flex-shrink-0" style={{ color }} />
+              <span className="text-sm font-medium" style={{ color: 'var(--color-20)' }}>{label}</span>
+
+              {s.success ? (
+                <>
+                  <span className="text-xs font-semibold ml-auto" style={{ color: 'var(--color-3)' }}>
+                    ✓ Published{s.attempts > 1 ? ` (attempt ${s.attempts})` : ''}
+                  </span>
+                  {s.url && (
+                    <a href={s.url} target="_blank" rel="noopener noreferrer"
+                      className="text-xs flex items-center gap-1 hover:opacity-80"
+                      style={{ color }}>
+                      View <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </>
+              ) : isRetrying ? (
+                <span className="text-xs ml-auto flex items-center gap-1.5" style={{ color: 'var(--color-5)' }}>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Retrying…
+                </span>
+              ) : (
+                <>
+                  <div className="flex-1 ml-2 min-w-0">
+                    <p className="text-xs" style={{ color: '#f87171' }}>
+                      ✗ Failed{s.attempts > 1 ? ` after ${s.attempts} attempts` : ''} — {s.error}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => onRetry(ch)}
+                    className="flex-shrink-0 flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-lg transition-all"
+                    style={{
+                      backgroundColor: 'rgba(240,160,20,0.12)',
+                      border: '1px solid rgba(240,160,20,0.3)',
+                      color: 'var(--color-18)',
+                    }}>
+                    <RefreshCw className="w-3 h-3" /> Retry
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function ChipCountEditor({ rows, onChange }) {
   const addRow    = () => onChange([...rows, { player: '', chips: '', seat: '' }]);
@@ -109,12 +223,90 @@ export default function PostingConsolePage() {
   const [selectedBufferXChannel,  setSelectedBufferXChannel]  = useState(null); // {id, service}
 
   const handleProviderSwitch = (p) => { setSocialProvider(p); writeProvider(p); };
-  const [mediaFiles, setMediaFiles] = useState([]);
-  const [uploading,  setUploading]  = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [success,    setSuccess]    = useState(null);
-  const [error,      setError]      = useState('');
+
+  const [mediaFiles,     setMediaFiles]     = useState([]);
+  const [uploading,      setUploading]      = useState(false);
+  const [submitting,     setSubmitting]     = useState(false);
+  const [success,        setSuccess]        = useState(null);
+  const [retryingSocial, setRetryingSocial] = useState({ facebook: false, twitter: false });
+  const [error,          setError]          = useState('');
   const fileInputRef = useRef();
+
+  // Retry posting to a single failed social channel using the stored retryPayload
+  const handleRetrySocial = useCallback(async (channel) => {
+    if (!success?.retryPayload) return;
+    const { provider, content, mediaAssets,
+            bufferFbChannel, bufferXChannel,
+            zernioFbAccountId, zernioXAccountId,
+            eventId, updateId } = success.retryPayload;
+
+    setRetryingSocial(r => ({ ...r, [channel]: true }));
+    try {
+      let socialResult = null;
+      let socialError  = null;
+      let attempts     = 1;
+
+      if (provider === 'buffer') {
+        const ch = channel === 'facebook' ? bufferFbChannel : bufferXChannel;
+        if (!ch) throw new Error('No Buffer channel selected for this platform');
+        const bRes   = await bufferApi.post({ channels: [ch], text: content, assets: mediaAssets, publishNow: true });
+        const entry  = bRes?.data?.results?.[0] ?? bRes?.results?.[0];
+        attempts     = entry?.attempts ?? 1;
+        if (entry?.success) socialResult = { postId: entry.postId, url: null };
+        else throw Object.assign(new Error(entry?.error || 'Buffer retry failed'), { attempts });
+      } else {
+        // Zernio
+        const accountId = channel === 'facebook' ? zernioFbAccountId : zernioXAccountId;
+        if (!accountId) throw new Error('No Zernio account selected for this platform');
+        const platform  = channel === 'twitter' ? 'twitter' : 'facebook';
+        const zRes      = await zernioApi.post({
+          content,
+          platforms:  [{ platform, accountId }],
+          mediaItems: mediaAssets.map(a => ({ type: a.type, url: a.url })),
+          publishNow: true,
+        });
+        const payload = zRes?.data ?? zRes;
+        attempts      = payload?.attempts ?? 1;
+        if (payload?.success === false) throw Object.assign(new Error(payload.error || 'Zernio retry failed'), { attempts });
+        const post = payload?.post ?? payload;
+        socialResult = { postId: post?._id, url: null };
+      }
+
+      // Persist social result back to the update record
+      if (socialResult?.postId) {
+        const patch = channel === 'facebook'
+          ? { fbPostId: socialResult.postId }
+          : { xPostId:  socialResult.postId };
+        await updatesApi.recordSocial(eventId, updateId, patch).catch(() => {});
+      }
+
+      // Update success state
+      setSuccess(s => ({
+        ...s,
+        social: {
+          ...s.social,
+          [channel === 'twitter' ? 'twitter' : 'facebook']: {
+            attempted: true, success: true, error: null,
+            attempts, postId: socialResult?.postId, url: socialResult?.url,
+          },
+        },
+      }));
+    } catch (err) {
+      setSuccess(s => ({
+        ...s,
+        social: {
+          ...s.social,
+          [channel === 'twitter' ? 'twitter' : 'facebook']: {
+            ...s.social?.[channel === 'twitter' ? 'twitter' : 'facebook'],
+            error:    err.message,
+            attempts: err.attempts ?? 1,
+          },
+        },
+      }));
+    } finally {
+      setRetryingSocial(r => ({ ...r, [channel]: false }));
+    }
+  }, [success]);
 
   // Clear OAuth query params from URL after reading them
   useEffect(() => {
@@ -224,11 +416,6 @@ export default function PostingConsolePage() {
       const siteBase = import.meta.env.VITE_SITE_URL || window.location.origin;
       const deepLink = `${siteBase}/events/${form.eventId}#${update.id}`;
 
-      let fbResult = null;
-      let fbError  = null;
-      let xResult  = null;
-      let xError   = null;
-
       const postContent = buildFacebookMessage(event) + `\n\n${deepLink}`;
       const mediaAssets = mediaFiles
         .filter(f => f.cdnUrl)
@@ -237,86 +424,74 @@ export default function PostingConsolePage() {
       const wantFacebook = form.channels.includes('facebook');
       const wantTwitter  = form.channels.includes('twitter');
 
+      // social holds per-channel results: { facebook: {...}, twitter: {...} }
+      const social = {};
+
       if (socialProvider === 'buffer') {
-        // ── Buffer provider ─────────────────────────────────────────────────
         const bufferChannels = [
           ...(wantFacebook && selectedBufferFbChannel ? [selectedBufferFbChannel] : []),
           ...(wantTwitter  && selectedBufferXChannel  ? [selectedBufferXChannel]  : []),
         ];
-
         if (bufferChannels.length > 0) {
-          try {
-            const bRes     = await bufferApi.post({ channels: bufferChannels, text: postContent, assets: mediaAssets, publishNow: true });
-            const results  = bRes?.data?.results ?? bRes?.results ?? [];
+          // Route always returns 200 — auto-retry already happened inside bufferService
+          const bRes    = await bufferApi.post({ channels: bufferChannels, text: postContent, assets: mediaAssets, publishNow: true }).catch(err => ({ error: err.message }));
+          const results = bRes?.data?.results ?? bRes?.results ?? [];
 
-            const fbEntry  = results.find(r => r.channelId === selectedBufferFbChannel?.id);
-            const xEntry   = results.find(r => r.channelId === selectedBufferXChannel?.id);
-
-            if (wantFacebook && fbEntry) {
-              fbEntry.success
-                ? (fbResult = { id: fbEntry.postId, url: null })
-                : (fbError  = fbEntry.error || 'Buffer Facebook post failed');
-            }
-            if (wantTwitter && xEntry) {
-              xEntry.success
-                ? (xResult  = { id: xEntry.postId, url: null })
-                : (xError   = xEntry.error || 'Buffer X post failed');
-            }
-          } catch (err) {
-            const msg = err.message || 'Buffer post failed';
-            if (wantFacebook) fbError = msg;
-            if (wantTwitter)  xError  = msg;
+          if (wantFacebook && selectedBufferFbChannel) {
+            const e = results.find(r => r.channelId === selectedBufferFbChannel.id) ?? { success: false, error: bRes?.error || 'No response', attempts: 1 };
+            social.facebook = { attempted: true, success: e.success, error: e.error || null, attempts: e.attempts ?? 1, postId: e.postId ?? null, url: null };
+          }
+          if (wantTwitter && selectedBufferXChannel) {
+            const e = results.find(r => r.channelId === selectedBufferXChannel.id) ?? { success: false, error: bRes?.error || 'No response', attempts: 1 };
+            social.twitter = { attempted: true, success: e.success, error: e.error || null, attempts: e.attempts ?? 1, postId: e.postId ?? null, url: null };
           }
         }
       } else {
-        // ── Zernio provider ─────────────────────────────────────────────────
+        // ── Zernio ───────────────────────────────────────────────────────────
         const zernioPlatforms = [
           ...(wantFacebook && selectedZernioFbAccount ? [{ platform: 'facebook', accountId: selectedZernioFbAccount }] : []),
           ...(wantTwitter  && selectedZernioXAccount  ? [{ platform: 'twitter',  accountId: selectedZernioXAccount  }] : []),
         ];
-
         if (zernioPlatforms.length > 0) {
-          try {
-            const zRes = await zernioApi.post({
-              content:    postContent,
-              title:      form.title,
-              platforms:  zernioPlatforms,
-              mediaItems: mediaAssets.map(a => ({ type: a.type, url: a.url })),
-              publishNow: true,
-            });
-            const post   = zRes?.data?.post ?? zRes?.post ?? zRes;
-            const fbPlat = post?.platforms?.find(p => p.platform === 'facebook');
-            const xPlat  = post?.platforms?.find(p => p.platform === 'twitter');
+          // Route always returns 200 — auto-retry already happened inside zernioService
+          const zRes    = await zernioApi.post({ content: postContent, title: form.title, platforms: zernioPlatforms, mediaItems: mediaAssets.map(a => ({ type: a.type, url: a.url })), publishNow: true }).catch(err => ({ success: false, error: err.message, attempts: 1 }));
+          const payload = zRes?.data ?? zRes;
+          const post    = payload?.post ?? payload;
+          const isOk    = payload?.success !== false;
+          const fbPlat  = post?.platforms?.find(p => p.platform === 'facebook');
+          const xPlat   = post?.platforms?.find(p => p.platform === 'twitter');
 
-            if (wantFacebook && zernioPlatforms.some(p => p.platform === 'facebook')) {
-              fbResult = { id: post?._id, url: fbPlat?.postUrl || null };
-            }
-            if (wantTwitter && zernioPlatforms.some(p => p.platform === 'twitter')) {
-              xResult  = { id: post?._id, url: xPlat?.postUrl || null };
-            }
-          } catch (err) {
-            const msg = err.message || 'Zernio post failed';
-            if (wantFacebook) fbError = msg;
-            if (wantTwitter)  xError  = msg;
+          if (wantFacebook && selectedZernioFbAccount) {
+            social.facebook = { attempted: true, success: isOk, error: isOk ? null : (payload?.error || 'Zernio post failed'), attempts: payload?.attempts ?? 1, postId: isOk ? post?._id : null, url: fbPlat?.postUrl || null };
+          }
+          if (wantTwitter && selectedZernioXAccount) {
+            social.twitter  = { attempted: true, success: isOk, error: isOk ? null : (payload?.error || 'Zernio post failed'), attempts: payload?.attempts ?? 1, postId: isOk ? post?._id : null, url: xPlat?.postUrl  || null };
           }
         }
       }
 
-      // Write social results back to the update record in the DB
-      const socialPayload = {};
-      if (fbResult?.id)  { socialPayload.fbPostId  = fbResult.id;  socialPayload.fbPostUrl = fbResult.url; }
-      if (xResult?.id)   { socialPayload.xPostId   = xResult.id;   socialPayload.xPostUrl  = xResult.url; }
-      if (Object.keys(socialPayload).length) {
-        await updatesApi.recordSocial(form.eventId, update.id, socialPayload).catch(() => {});
+      // Persist successful social IDs to the update record
+      const dbPatch = {};
+      if (social.facebook?.postId) { dbPatch.fbPostId = social.facebook.postId; dbPatch.fbPostUrl = social.facebook.url; }
+      if (social.twitter?.postId)  { dbPatch.xPostId  = social.twitter.postId;  dbPatch.xPostUrl  = social.twitter.url;  }
+      if (Object.keys(dbPatch).length) {
+        await updatesApi.recordSocial(form.eventId, update.id, dbPatch).catch(() => {});
       }
 
-      setSuccess({
-        updateId: update.id,
-        eventId:  form.eventId,
-        channels: form.channels,
-        fbResult, fbError,
-        xResult,  xError,
-      });
+      // retryPayload stores everything needed for manual retry without re-submitting the form
+      const retryPayload = {
+        provider:           socialProvider,
+        content:            postContent,
+        mediaAssets,
+        bufferFbChannel:    selectedBufferFbChannel,
+        bufferXChannel:     selectedBufferXChannel,
+        zernioFbAccountId:  selectedZernioFbAccount,
+        zernioXAccountId:   selectedZernioXAccount,
+        eventId:            form.eventId,
+        updateId:           update.id,
+      };
+
+      setSuccess({ updateId: update.id, eventId: form.eventId, channels: form.channels, social, retryPayload });
       setForm(f => ({ ...f, title: '', content: '', chipCounts: [], channels: ['website'] }));
       setMediaFiles([]);
     } catch (err) {
@@ -361,74 +536,13 @@ export default function PostingConsolePage() {
           </div>
         )}
 
-        {/* Success banner */}
-        {success && (
-          <div className="card border-poker-teal/40 bg-poker-teal/5 mb-6">
-            <div className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-poker-teal flex-shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <p className="text-poker-teal font-semibold">Update posted successfully!</p>
-
-                {/* Channel chips */}
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {success.channels
-                    .filter(ch =>
-                      (ch !== 'facebook' || !success.fbError) &&
-                      (ch !== 'twitter'  || !success.xError)
-                    )
-                    .map(ch => (
-                      <span key={ch}
-                        className="text-xs bg-poker-teal/10 text-poker-teal px-2 py-0.5 rounded capitalize">
-                        ✓ {ch === 'twitter' ? 'X / Twitter' : ch}
-                      </span>
-                    ))}
-                  {success.fbError && (
-                    <span className="text-xs bg-poker-red/10 text-poker-red px-2 py-0.5 rounded">
-                      ✗ Facebook — {success.fbError}
-                    </span>
-                  )}
-                  {success.xError && (
-                    <span className="text-xs bg-poker-red/10 text-poker-red px-2 py-0.5 rounded">
-                      ✗ X / Twitter — {success.xError}
-                    </span>
-                  )}
-                </div>
-
-                {/* Social post links */}
-                <div className="flex flex-wrap gap-3 mt-2">
-                  {success.fbResult?.url && (
-                    <a
-                      href={success.fbResult.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[#1877F2] text-xs underline hover:opacity-80"
-                    >
-                      <FbIcon className="w-3 h-3" /> View on Facebook →
-                    </a>
-                  )}
-                  {success.xResult?.url && (
-                    <a
-                      href={success.xResult.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-poker-teal text-xs underline hover:opacity-80"
-                    >
-                      <XIcon className="w-3 h-3" /> View on X →
-                    </a>
-                  )}
-                </div>
-
-                <Link to={`/events/${success.eventId}#${success.updateId}`}
-                  className="text-poker-teal/80 text-xs underline mt-2 inline-block hover:text-poker-teal">
-                  View update →
-                </Link>
-              </div>
-              <button onClick={() => setSuccess(null)} className="text-poker-muted hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Social result banner with per-channel status + retry */}
+        <SocialResultBanner
+          result={success}
+          retrying={retryingSocial}
+          onRetry={handleRetrySocial}
+          onDismiss={() => setSuccess(null)}
+        />
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Error */}

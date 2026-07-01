@@ -1,10 +1,10 @@
 import Header from './Header';
 
-export default function Layout({ children }) {
+export default function Layout({ children, noPadding = false }) {
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--color-4)' }}>
       <Header />
-      <main className="flex-1">
+      <main className={`flex-1${noPadding ? '' : ' px-4 sm:px-6 lg:px-8 py-6'}`}>
         {children}
       </main>
       <footer className="py-6 mt-auto border-t"
@@ -16,7 +16,7 @@ export default function Layout({ children }) {
             © {new Date().getFullYear()} Gulf Coast Poker. All rights reserved.
           </p>
           <p className="text-xs mt-1" style={{ color: 'var(--color-2)' }}>
-            Media served via Amazon CloudFront CDN
+            Media served via Supabase Storage CDN
           </p>
         </div>
       </footer>

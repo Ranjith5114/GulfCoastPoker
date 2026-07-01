@@ -34,6 +34,8 @@ router.post('/', authenticate, requireAdmin, [
   body('buyIn').isInt({ min: 0 }).withMessage('buyIn must be a non-negative integer (cents)'),
   body('guarantee').isInt({ min: 0 }).withMessage('guarantee must be non-negative (cents)'),
   body('venue.name').notEmpty().withMessage('venue.name required'),
+  body('thumbnailUrl').optional().isURL().withMessage('thumbnailUrl must be a valid URL'),
+  body('description').optional().isString().withMessage('description must be a string'),
 ], validate, async (req, res, next) => {
   try {
     const event = await eventService.createEvent(req.body, req.user.id);
